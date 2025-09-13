@@ -1,0 +1,92 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Customer {
+  id                Int               @id @default(autoincrement())
+  username          String            @unique
+  password          String
+  full_name         String?
+  email             String?           @unique
+  phone             String?
+  balance           Float             @default(0.00)
+  reserved          Float             @default(0.00)
+  version           Int               @default(0)
+  created_at        DateTime          @default(now())
+  updated_at        DateTime          @updatedAt
+
+  transactions      Transaction[]     // Quan hệ với Transaction
+  ledgers           Ledger[]          // Quan hệ với Ledger
+  transaction_locks TransactionLock[] // Quan hệ với TransactionLock
+}
+
+model Student {
+  mssv              String            @id
+  full_name         String?
+  tuition_total     Float             @default(0.00)
+  tuition_due       Float             @default(0.00)
+  status            String            @default("UNPAID")
+  transaction_lock  Boolean           @default(false) // Trường khóa giao dịch của học sinh
+
+  transactions      Transaction[]     // Quan hệ với Transaction
+  transaction_locks TransactionLock[] // Quan hệ với TransactionLock
+}
+
+model Transaction {
+  id             Int          @id @default(autoincrement())
+  user_id        Int
+  mssv           String
+  amount         Float
+  status         String       @default("PENDING")
+  created_at     DateTime     @default(now())
+  updated_at     DateTime     @updatedAt
+  otp_id         Int?         @unique
+  is_processing  Boolean      @default(false)  // Trạng thái xử lý giao dịch
+
+  user           Customer     @relation(fields: [user_id], references: [id])
+  student        Student      @relation(fields: [mssv], references: [mssv])
+  otp            Otp?         @relation
+  ledger         Ledger[]     @relation("TransactionLedger")
+
+  @@index([user_id, mssv])  // Chỉ mục để tối ưu hóa truy vấn
+}
+
+model Otp {
+  id             Int           @id @default(autoincrement())
+  transaction_id Int           @unique
+  code           String
+  created_at     DateTime      @default(now())
+  expires_at     DateTime
+  used           Boolean       @default(false)
+
+  transaction    Transaction   @relation(fields: [transaction_id], references: [id])
+}
+
+model Ledger {
+  id              Int          @id @default(autoincrement())
+  user_id         Int
+  delta           Float
+  balance_after   Float
+  type            String?
+  ref_transaction Int
+
+  user            Customer     @relation(fields: [user_id], references: [id])
+  transaction     Transaction  @relation("TransactionLedger", fields: [ref_transaction], references: [id])
+  created_at      DateTime     @default(now())
+}
+
+model TransactionLock {
+  id             Int          @id @default(autoincrement())
+  receiver_mssv  String       // Mã sinh viên nhận tiền
+  user_id        Int          // ID người gửi
+  locked_at      DateTime     @default(now())
+  released_at    DateTime?
+
+  user           Customer     @relation(fields: [user_id], references: [id])
+  student        Student      @relation(fields: [receiver_mssv], references: [mssv])
+}

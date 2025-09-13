@@ -1,0 +1,11 @@
+npm install @prisma/client
+npm install prisma --save-dev
+npx prisma init
+
+npx prisma migrate dev --name init
+npx prisma generate
+
+khi sử dụng schema mới: npx prisma migrate reset
+
+
+npm install express prisma @prisma/client jsonwebtoken bcryptjs cors nodemailer
