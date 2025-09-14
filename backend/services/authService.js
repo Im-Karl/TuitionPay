@@ -6,16 +6,12 @@ export const loginService = async (username, password) => {
         where: { username }
     });
 
-    if (!customer) {
-        throw new Error('Invalid username or password');
-    }
-
-    if (customer.password !== password) {
+    if (!customer || customer.password !== password) {
         throw new Error('Invalid username or password');
     }
 
     const token = jwt.sign(
-        { customerId: customer.id, username: customer.username },
+        { mssv: customer.mssv, username: customer.username },
         process.env.JWT_SECRET,
         { expiresIn: '1d' }
     );
@@ -24,10 +20,11 @@ export const loginService = async (username, password) => {
         message: 'Login successful',
         token,
         customer: {
-            id: customer.id,
             full_name: customer.full_name,
+            phone: customer.phone,
             email: customer.email,
-            balance: customer.balance
+            balance: customer.balance,
+            mssv: customer.mssv  // optional
         }
     };
 };

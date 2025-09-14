@@ -1,140 +1,166 @@
 import prisma from "../prisma/prismaClient.js";
 import { createAndSendOTPService, verifiOtpForTransaction } from "./otpService.js";
+import nodemailer from 'nodemailer';
 
-export const transferTuitionService = async (customerId, mssv) => {
-    let userId = parseInt(customerId, 10);
-    const customer = await prisma.customer.findUnique({
-        where: {
-            id: userId,
-        },
-        select: {
-            email: true,
-            balance: true,
-        }
+
+export const transferTuitionService = async (payerMssv, receiverMssv) => {
+    const payer = await prisma.customer.findUnique({
+        where: { mssv: payerMssv },
+        select: { email: true, balance: true }
     });
+    if (!payer) throw new Error('Người nộp không tồn tại');
 
-    if (!customer) {
-        throw new Error('Customer not found');
+    const receiver = await prisma.customer.findUnique({
+        where: { mssv: receiverMssv },
+        select: { full_name: true, tuition_total: true, tuition_due: true, status: true }
+    });
+    if (!receiver) throw new Error('Người nhận (sinh viên) không tồn tại');
+
+    if (receiver.status === "PAID" || receiver.tuition_due === 0) {
+        throw new Error("Sinh viên đã hoàn tất học phí");
     }
 
-    const { email, balance } = customer;
-
-    const student = await prisma.student.findUnique({
-        where: {
-            mssv: mssv,
-        },
-        select: {
-            tuition_total: true,
-            tuition_due: true,
-        }
-    });
-    if (!student) {
-        throw new Error('Student not found');
-    }
-    const { tuition_total, tuition_due } = student;
-
-    // Kiểm tra xem sinh viên đã có giao dịch đang xử lý chưa
     const existingLock = await prisma.transactionLock.findFirst({
-        where: {
-            receiver_mssv: mssv,
-            released_at: null,  // Nếu released_at là null, có nghĩa là giao dịch vẫn đang được khóa
-        },
+        where: { receiver_mssv: receiverMssv, released_at: null },
     });
+    if (existingLock) throw new Error('Đang có giao dịch với sinh viên này.');
 
-    if (existingLock) {
-        throw new Error('Đang có giao dịch với người nhận này.');
-    }
-
-    // Kiểm tra xem khách hàng có đang thực hiện giao dịch nào khác chưa
+    // Kiểm tra payer có giao dịch đang xử lý không
     const ongoingTransaction = await prisma.transaction.findFirst({
-        where: {
-            user_id: userId,
-            is_processing: true,  // Nếu đang xử lý thì không cho phép tạo giao dịch mới
-        },
+        where: { payer_mssv: payerMssv, is_processing: true },
     });
+    if (ongoingTransaction) throw new Error('Người nộp đang có giao dịch xử lý.');
 
-    if (ongoingTransaction) {
-        throw new Error('Đang có giao dịch đang xử lý cho người dùng này.');
-    }
-
+    // ạo lock cho receiver
     await prisma.transactionLock.create({
-        data: {
-            receiver_mssv: mssv,
-            user_id: userId,
-        },
+        data: { receiver_mssv: receiverMssv },
     });
-
 
     const transaction = await prisma.transaction.create({
         data: {
-            user_id: userId,
-            mssv: mssv,
-            amount: tuition_total,
+            payer_mssv: payerMssv,
+            receiver_mssv: receiverMssv,
+            amount: receiver.tuition_total,
             status: "PENDING",
             is_processing: true
         }
     });
 
-    const otpResult = await createAndSendOTPService(transaction.id, customer.email);
+    const otpResult = await createAndSendOTPService(transaction.id, payer.email);
 
     return {
-        message: 'Get transaction successful',
+        message: 'Khởi tạo giao dịch thành công',
         transaction,
         otp: otpResult.otp
-    }
-}
+    };
+};
+
 
 
 export const confirmTransfer = async (transactionId, otp) => {
     try {
-        const otpVerification = await verifiOtpForTransaction(transactionId, otp);
+        await verifiOtpForTransaction(transactionId, otp);
 
         const transaction = await prisma.transaction.findUnique({
-            where: { id: transactionId },
+            where: { id: parseInt(transactionId, 10) },
+        });
+        if (!transaction) throw new Error('Transaction not found');
+
+        const payer = await prisma.customer.findUnique({
+            where: { mssv: transaction.payer_mssv }
         });
 
-        const customer = await prisma.customer.findUnique({
-            where: { id: transaction.user_id }
-        })
+        const receiver = await prisma.customer.findUnique({
+            where: { mssv: transaction.receiver_mssv }
+        });
 
-        if (customer.balance < transaction.amount) {
-            throw new Error('Số dư tài khoản không đủ')
+        if (!payer || !receiver) throw new Error('Người nộp hoặc người nhận không tồn tại');
+
+        if (payer.balance < transaction.amount) {
+            throw new Error('Số dư tài khoản không đủ');
         }
-        let newBalance = customer.balance - transaction.amount
+
+        let newBalance = payer.balance - transaction.amount;
 
         await prisma.customer.update({
-            where: { id: customer.id },
+            where: { mssv: payer.mssv },
             data: { balance: newBalance }
+        });
+
+        await prisma.customer.update({
+            where: { mssv: receiver.mssv },
+            data: {
+                tuition_due: 0,
+                status: "PAID"
+            }
         });
 
         await prisma.transaction.update({
             where: { id: transaction.id },
             data: { is_processing: false, status: "COMPLETED" }
-        })
-
-        await prisma.student.update({
-            where: { mssv: transaction.mssv },
-            data: { tuition_due: tuition_total }
-        })
-
-        await prisma.transactionLock.update({
-            where: { receiver_mssv: transaction.mssv, released_at: null },
-            data: { released_at: new Date() },
         });
 
-        const ledgerEntry = await prisma.ledger.create({
+        // Giải phóng lock
+        const lock = await prisma.transactionLock.findFirst({
+            where: { receiver_mssv: receiver.mssv, released_at: null }
+        });
+        if (lock) {
+            await prisma.transactionLock.update({
+                where: { id: lock.id },
+                data: { released_at: new Date() }
+            });
+        }
+
+        await prisma.ledger.create({
             data: {
-                user_id: customer.id,
+                mssv: payer.mssv,
                 delta: -transaction.amount,
-                balance_after: customer.balance,
+                balance_after: newBalance,
                 type: 'TUITION_PAYMENT',
                 ref_transaction: transaction.id,
             },
         });
 
-        return { message: "Transaction completed successfully " }
+        await sendMailSuccess(
+            payer.email,
+            receiver.full_name,
+            transaction.amount,
+            receiver.mssv
+        );
 
+        return { message: "Transaction completed successfully" };
     } catch (error) {
-        return res.status(400).json({ message: error.message || 'An error occurred' });
+        return { error: error.message || 'An error occurred' };
     }
-}
+};
+
+
+const sendMailSuccess = (email, fullname, tuition, mssv) => {
+    let transporter = nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+            user: process.env.EMAIL,
+            pass: process.env.PASS
+        }
+    });
+
+    const tuitionFormatted = new Intl.NumberFormat('vi-VN', {
+        style: 'currency',
+        currency: 'VND'
+    }).format(tuition);
+
+    let mailOptions = {
+        from: process.env.EMAIL,
+        to: email,
+        subject: "TRANSACTION SUCCESSFUL",
+        text: `Your payment for the tuition fee of student ${fullname} (ID: ${mssv}) has been successfully processed with the amount of ${tuitionFormatted}`
+    };
+
+    transporter.sendMail(mailOptions, (error, info) => {
+        if (error) {
+            console.error('Error sending email:', error);
+        } else {
+            console.log('Email sent:', info.response);
+        }
+    });
+};

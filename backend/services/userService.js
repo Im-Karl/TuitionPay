@@ -2,21 +2,17 @@ import prisma from "../prisma/prismaClient.js";
 
 
 export const lookUpInfo = async (mssv) => {
-    const student = await prisma.student.findUnique({
-        where: { mssv }
-    });
+    const customer = await prisma.customer.findUnique({ where: { mssv } });
 
-    if (!student) {
-        throw new Error('Invalid student')
-    }
+    if (!customer) throw new Error('Invalid customer');
 
     return {
         message: 'Find successful',
-        student: {
-            mssv: student.mssv,
-            full_name: student.full_name,
-            tuition_total: student.tuition_total,
-            status: student.status
+        customer: {
+            mssv: customer.mssv,
+            full_name: customer.full_name,
+            tuition_total: customer.tuition_total,
+            status: customer.status
         }
     };
 };

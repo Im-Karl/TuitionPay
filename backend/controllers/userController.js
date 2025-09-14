@@ -1,13 +1,16 @@
 import { lookUpInfo } from "../services/userService.js";
 
-export const findMore = async(req,res) => {
+export const findMore = async (req, res) => {
     try {
-        const {mssv} = req.body;
-        const student = await lookUpInfo(mssv);
-        return res.status(200).json(student);
+        const { mssv } = req.body;
+
+        if (!mssv) {
+            return res.status(400).json({ message: 'MSSV is required' });
+        }
+
+        const customer = await lookUpInfo(mssv);
+        return res.status(200).json(customer);
     } catch (error) {
-        return res.status(401).json({message: error.message|| 'Student not found'})
+        return res.status(401).json({ message: error.message || 'Customer not found' });
     }
-}
-
-
+};

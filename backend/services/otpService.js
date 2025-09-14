@@ -5,11 +5,16 @@ function generateOTP(length = 6) {
     return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
+// check hết thì chuyển nó thành used, is_processing 0 để huỷ giao dịch, cập nhật cái released_at
+//  check 2 tk chuyển 1 thằng bằng cách gõ 1 mssv giống nhau  và ko nhập otp
+//  check 1 tk chuyển 2 thằng bằng cách gõ 2 mssv khác nhau  và ko nhập otp
+//  check 2 giao dịch cùng lúc, chưa nhập otp bằng cách ko nhập otp
+
 
 export const createAndSendOTPService = async (transactionid, email) => {
-    const otp = generateOTP();
-    const now = new Date();
-    const expiresAt = new Date(now.getTime() + 5 * 60 * 1000)
+    let otp = generateOTP();
+    let now = new Date();
+    let expiresAt = new Date(now.getTime() + 10 * 60 * 1000)
 
 
     await prisma.otp.create({
@@ -44,8 +49,9 @@ export const createAndSendOTPService = async (transactionid, email) => {
 }
 
 export const verifiOtpForTransaction = async (transactionId, inputOtp) => {
+    const transactionIdInt = parseInt(transactionId, 10);
     const otpRecord = await prisma.otp.findUnique({
-        where: { transaction_id: transactionId }
+        where: { transaction_id: transactionIdInt }
     });
 
     if (!otpRecord) throw new Error('OTP not found');
@@ -54,7 +60,7 @@ export const verifiOtpForTransaction = async (transactionId, inputOtp) => {
     if (otpRecord.code !== inputOtp) throw new Error('Invalid OTP');
 
     await prisma.otp.update({
-        where: { transaction_id: transactionId },
+        where: { transaction_id: parseInt(transactionId, 10) },
         data: { used: true }
     });
 
