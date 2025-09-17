@@ -14,8 +14,8 @@ router.get('/', (req, res) => {
 
 // router.use(authMiddleware);
 router.use('/auth', authRouter);
-router.use('/user', userRouter);
-router.use('/trade', transactionRoutes);
+router.use('/user', authMiddleware, userRouter);
+router.use('/trade', authMiddleware, transactionRoutes);
 router.use('/code', otpRoutes);
 
 export default router; 

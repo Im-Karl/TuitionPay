@@ -5,11 +5,6 @@ function generateOTP(length = 6) {
     return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
-// check hết thì chuyển nó thành used, is_processing 0 để huỷ giao dịch, cập nhật cái released_at
-//  check 2 tk chuyển 1 thằng bằng cách gõ 1 mssv giống nhau  và ko nhập otp
-//  check 1 tk chuyển 2 thằng bằng cách gõ 2 mssv khác nhau  và ko nhập otp
-//  check 2 giao dịch cùng lúc, chưa nhập otp bằng cách ko nhập otp
-
 
 export const createAndSendOTPService = async (transactionid, email) => {
     let otp = generateOTP();
@@ -64,10 +59,6 @@ export const verifiOtpForTransaction = async (transactionId, inputOtp) => {
         data: { used: true }
     });
 
-    // await prisma.transaction.update({
-    //     where: { id: transactionId},
-    //     data: {status: "CONFRIMED"}
-    // });
 
     return { message: "OTP verifed successfully" };
 };
