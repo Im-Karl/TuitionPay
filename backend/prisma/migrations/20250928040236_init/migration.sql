@@ -48,19 +48,6 @@ CREATE TABLE `Otp` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- CreateTable
-CREATE TABLE `Ledger` (
-    `id` INTEGER NOT NULL AUTO_INCREMENT,
-    `mssv` VARCHAR(191) NOT NULL,
-    `delta` DOUBLE NOT NULL,
-    `balance_after` DOUBLE NOT NULL,
-    `type` VARCHAR(191) NULL,
-    `ref_transaction` INTEGER NULL,
-    `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
--- CreateTable
 CREATE TABLE `TransactionLock` (
     `id` INTEGER NOT NULL AUTO_INCREMENT,
     `receiver_mssv` VARCHAR(191) NOT NULL,
@@ -78,12 +65,6 @@ ALTER TABLE `Transaction` ADD CONSTRAINT `Transaction_receiver_mssv_fkey` FOREIG
 
 -- AddForeignKey
 ALTER TABLE `Otp` ADD CONSTRAINT `Otp_transaction_id_fkey` FOREIGN KEY (`transaction_id`) REFERENCES `Transaction`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE `Ledger` ADD CONSTRAINT `Ledger_mssv_fkey` FOREIGN KEY (`mssv`) REFERENCES `Customer`(`mssv`) ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE `Ledger` ADD CONSTRAINT `Ledger_ref_transaction_fkey` FOREIGN KEY (`ref_transaction`) REFERENCES `Transaction`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `TransactionLock` ADD CONSTRAINT `TransactionLock_receiver_mssv_fkey` FOREIGN KEY (`receiver_mssv`) REFERENCES `Customer`(`mssv`) ON DELETE RESTRICT ON UPDATE CASCADE;

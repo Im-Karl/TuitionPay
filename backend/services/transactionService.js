@@ -111,16 +111,6 @@ export const confirmTransfer = async (transactionId, otp) => {
             });
         }
 
-        await prisma.ledger.create({
-            data: {
-                mssv: payer.mssv,
-                delta: -transaction.amount,
-                balance_after: newBalance,
-                type: 'TUITION_PAYMENT',
-                ref_transaction: transaction.id,
-            },
-        });
-
         await sendMailSuccess(
             payer.email,
             receiver.full_name,
